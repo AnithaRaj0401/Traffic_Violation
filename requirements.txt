@@ -1,0 +1,4 @@
+pandas==2.3.3
+streamlit==1.55.0
+mysql-connector-python==9.6.0
+matplotlib==3.10.8
