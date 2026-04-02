@@ -2,13 +2,19 @@ import pandas as pd
 import streamlit as st
 from Database.DBConnection import get_server_connection
 import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
 import pydeck as pdk
 import datetime
+import seaborn as sns
+
+
+sns.set_context("poster")
+sns.set_style("darkgrid")
 
 st.set_page_config(
-    page_title="Traffic Violations Data Analysis",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    page_title = "Traffic Violations Data Analysis",
+    layout = "wide",
+    initial_sidebar_state = "expanded"
 )
 
 st.markdown("""
@@ -42,8 +48,9 @@ st.write("""
 This application provides an analysis of traffic violations data. It includes data cleaning, normalization, and visualization of key insights from the dataset. The data is stored in a MySQL database, and this app connects to the database to retrieve and display the information.
 """)
 
-AXIS_LABEL_FONT_SIZE = 12
+AXIS_LABEL_FONT_SIZE = 6
 AXIS_TICK_FONT_SIZE = 10
+Y_AXIS_TICK_COUNT = 8
 TITLE_FONT_SIZE = 13
 LEGEND_FONT_SIZE = 8
 
@@ -64,8 +71,7 @@ def fetch_data(query, params=None):
         if conn is not None:
             conn.close()
 
-
-def get_column_options(column, limit=5000):
+def get_dropdown_options(column):
     """Fetch distinct {column} values for sidebar filter."""
     query = f"""
         SELECT DISTINCT {column}
@@ -73,9 +79,8 @@ def get_column_options(column, limit=5000):
         WHERE {column} IS NOT NULL
           AND TRIM({column}) <> ''
         ORDER BY {column}
-        LIMIT %s
     """
-    df = fetch_data(query, params=[limit])
+    df = fetch_data(query)
     if df.empty:
         return []
 
@@ -147,6 +152,7 @@ def get_traffic_data_and_prepare_visualization_dataframe():
         "Accident", "Belts", "Personal Injury", "Property Damage", "Fatal", "Commercial License",
         "HAZMAT", "Commercial Vehicle", "Alcohol", "Work Zone", "Search Conducted", "Contributed To Accident"
     ]    
+    
     for column in boolean_columns:
         if column in df.columns:
             df[column] = coerce_boolean_series(df[column])
@@ -159,30 +165,19 @@ def prepare_geospatial_dataframe(df, violation_source):
         return pd.DataFrame()
 
     geo_df = df.copy()
-    geo_df["Latitude"] = pd.to_numeric(geo_df["Latitude"], errors="coerce")
-    geo_df["Longitude"] = pd.to_numeric(geo_df["Longitude"], errors="coerce")
+    geo_df["Latitude"] = pd.to_numeric(geo_df["Latitude"], errors="coerce").round(3)
+    geo_df["Longitude"] = pd.to_numeric(geo_df["Longitude"], errors="coerce").round(3)
     geo_df = geo_df.dropna(subset=["Latitude", "Longitude"])
-    geo_df = geo_df[
-        geo_df["Latitude"].between(-90, 90) &
-        geo_df["Longitude"].between(-180, 180)
-    ]
 
     if geo_df.empty:
         return geo_df
 
-    if "Location" in geo_df.columns:
-        geo_df["TooltipLocation"] = geo_df["Location"].fillna("Unknown").astype(str)
-    else:
-        geo_df["TooltipLocation"] = "Unknown"
-
-    if violation_source in geo_df.columns:
-        geo_df["TooltipViolation"] = geo_df[violation_source].fillna("Unknown").astype(str)
-    else:
-        geo_df["TooltipViolation"] = "Unknown"
-
+    geo_df["TooltipLocation"] = geo_df["Location"].fillna("Unknown").astype(str)
+    geo_df["TooltipViolation"] = geo_df["Description"].fillna("Unknown").astype(str)
+   
     return geo_df
 
-def plot_series(series, title, xlabel, ylabel, horizontal=False, color="#4C78A8", tickFontSize=AXIS_TICK_FONT_SIZE):
+def plot_series(series, title, xlabel, ylabel, horizontal = False, color = "#4C78A8", tickFontSize=AXIS_TICK_FONT_SIZE):
     """Render a simple matplotlib bar chart for a pandas Series."""
     fig, ax = plt.subplots(figsize=(10, 4.5))
 
@@ -196,7 +191,6 @@ def plot_series(series, title, xlabel, ylabel, horizontal=False, color="#4C78A8"
         ax.tick_params(axis="y", labelsize=tickFontSize)
         for label in ax.get_xticklabels():
             label.set_horizontalalignment("center")
-
     ax.set_title(title, fontsize=TITLE_FONT_SIZE)
     ax.set_xlabel(xlabel, fontsize=AXIS_LABEL_FONT_SIZE)
     ax.set_ylabel(ylabel, fontsize=AXIS_LABEL_FONT_SIZE)
@@ -244,15 +238,15 @@ if selection == "Overview":
     today = datetime.date.today()
     default_start = today.replace(year=today.year - 3)
     default_end = today
-    start_date = st.sidebar.date_input("From Date", value=default_start, max_value=today)
-    end_date = st.sidebar.date_input("To Date", value=default_end, max_value=today)
+    start_date = st.sidebar.date_input("From Date", value = default_start, max_value = today)
+    end_date = st.sidebar.date_input("To Date", value = default_end, max_value = today)
 
-    # SubAgency filter
-    selected_subAgency = st.sidebar.selectbox("Sub Agency", ["All"] + get_column_options("SubAgency"))
-    selected_vehicleType = st.sidebar.selectbox("Vehicle Type", ["All"] + get_column_options("VehicleType"))
-    selected_gender = st.sidebar.selectbox("Gender", ["All"] + get_column_options("Gender"))
-    selected_race = st.sidebar.selectbox("Race", ["All"] + get_column_options("Race"))
-    selected_violationType = st.sidebar.selectbox("Violation Type", ["All"] + get_column_options("ViolationType"))
+    # Dropdown filters
+    selected_subAgency = st.sidebar.selectbox("Sub Agency", ["All"] + get_dropdown_options("SubAgency"))
+    selected_gender = st.sidebar.selectbox("Gender", ["All"] + get_dropdown_options("Gender"))
+    selected_race = st.sidebar.selectbox("Race", ["All"] + get_dropdown_options("Race"))
+    selected_vehicleType = st.sidebar.selectbox("Vehicle Type", ["All"] + get_dropdown_options("VehicleType"))
+    selected_violationType = st.sidebar.selectbox("Violation Type", ["All"] + get_dropdown_options("ViolationType"))
 
     # Boolean column filters
     boolean_filter_columns = {
@@ -286,10 +280,6 @@ if selection == "Overview":
         where_clauses.append("SubAgency = %s")
         query_params.append(selected_subAgency)
 
-    if selected_vehicleType != "All":
-        where_clauses.append("VehicleType = %s")
-        query_params.append(selected_vehicleType)
-
     if selected_gender != "All":
         where_clauses.append("Gender = %s")
         query_params.append(selected_gender)
@@ -297,6 +287,10 @@ if selection == "Overview":
     if selected_race != "All":
         where_clauses.append("Race = %s")
         query_params.append(selected_race)
+
+    if selected_vehicleType != "All":
+        where_clauses.append("VehicleType = %s")
+        query_params.append(selected_vehicleType)
 
     if selected_violationType != "All":
         where_clauses.append("ViolationType = %s")
@@ -322,6 +316,7 @@ if selection == "Overview":
 elif selection == "Visualizations":
     st.sidebar.subheader("Visualization Options")
     visualization_sections = [
+        "0. General Overview",
         "1. Most Common Violations",
         "2. Incident Hotspots",
         "3. Demographics vs Violations",
@@ -330,10 +325,7 @@ elif selection == "Visualizations":
         "6. Accidents and Damage",
     ]
 
-    selected_section = st.sidebar.radio(
-        "Select analysis",
-        visualization_sections,
-    )
+    selected_section = st.sidebar.radio("Select analysis", visualization_sections)
 
     df = get_traffic_data_and_prepare_visualization_dataframe()
     
@@ -344,6 +336,57 @@ elif selection == "Visualizations":
     total_records = len(df)
     violation_source = "Description" if "Description" in df.columns else "ViolationType"
     
+    if selected_section == "0. General Overview":
+        st.header("0. General Overview")
+        st.write("This section provides a general overview of the traffic violations dataset, including key metrics and distributions.")
+        
+        metric_col1, metric_col2, metric_col3 = st.columns(3)
+        metric_col1.metric("Total Records", f"{total_records:,}")
+        metric_col2.metric("Unique Violation Types", f"{df['ViolationType'].nunique()}")
+        metric_col3.metric("Unique Locations", f"{df['Location'].nunique()}" if "Location" in df.columns else "N/A")
+
+        plt.figure(figsize=(15, 15))
+        plt.suptitle('Univariate Analysis of Numerical Features', fontsize=20, fontweight='bold', alpha=0.8, y=1.)
+
+        for i, feature in enumerate(['Latitude', 'Longitude', 'StopYear']):
+            plt.subplot(2, 2, i + 1)
+            sns.histplot(df[feature].dropna(), kde=True, color="#4C78A8")
+            plt.title(feature, fontsize=TITLE_FONT_SIZE)
+            plt.xlabel("")
+            plt.ylabel("")
+            plt.gca().yaxis.set_major_locator(MaxNLocator(nbins=Y_AXIS_TICK_COUNT, integer=True))
+            plt.tick_params(axis="x", labelsize=AXIS_TICK_FONT_SIZE)
+            plt.tick_params(axis="y", labelsize=AXIS_TICK_FONT_SIZE)
+        st.pyplot(plt)
+        plt.close()
+
+        plt.figure(figsize=(20, 20))
+        plt.suptitle('Categorical Feature Distribution (Top 10 Categories)', fontsize=18, fontweight='bold', alpha=0.8, y=1.02)
+
+        for i, feature in enumerate(['Gender', 'Race', 'SubAgency', 'VehicleType', 'Make', 'Model']):
+            if feature not in df.columns:
+                continue
+
+            series = df[feature].dropna().astype(str).str.strip()
+            series = series[series.ne("")]
+            if series.empty:
+                continue
+
+            top_categories = series.value_counts().head(10).index
+
+            plt.subplot(3, 2, i + 1)
+            sns.countplot(x=series, order=top_categories, color="#4C78A8")
+            plt.title(feature, fontsize=TITLE_FONT_SIZE)
+            plt.xlabel("")
+            plt.ylabel("Count")
+            plt.gca().yaxis.set_major_locator(MaxNLocator(nbins=Y_AXIS_TICK_COUNT, integer=True))
+            plt.xticks(rotation=45, ha="right", fontsize=AXIS_TICK_FONT_SIZE)
+            plt.yticks(fontsize=AXIS_TICK_FONT_SIZE)
+
+        plt.tight_layout()
+        st.pyplot(plt)
+        plt.close()
+
     if selected_section == "1. Most Common Violations":
         """Render structured analytical views for the traffic dataset."""
         st.header("1. Most Common Violations - Structured Analysis")
@@ -355,19 +398,60 @@ elif selection == "Visualizations":
         injury_pct = (injuries / total_records * 100) if total_records > 0 else 0
         damage = int(df["PropertyDamage"].eq(True).sum()) if "PropertyDamage" in df.columns else 0
         damage_pct = (damage / total_records * 100) if total_records > 0 else 0
+        workzone = int(df["WorkZone"].eq(True).sum()) if "WorkZone" in df.columns else 0
+        workzone_pct = (workzone / total_records * 100) if total_records > 0 else 0
          
-        metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
+        metric_col1, metric_col2, metric_col3, metric_col4, metric_col5 = st.columns(5)
         metric_col1.metric("Total Records", f"{total_records:,}")
         metric_col2.metric("Violations with Accidents", f"{accidents:,}", f"{accident_pct:.1f}%")
         metric_col3.metric("Personal Injuries", f"{injuries:,}", f"{injury_pct:.1f}%")
         metric_col4.metric("Property Damage", f"{damage:,}", f"{damage_pct:.1f}%")
+        metric_col5.metric("Work Zone Incidents", f"{workzone:,}", f"{workzone_pct:.1f}%")
         
-        common_violations = df[violation_source].dropna().astype(str).str.strip()
+        common_violations = df["ViolationType"].dropna().astype(str).str.strip()
         common_violations = common_violations[common_violations.ne("")].value_counts().head(10)
         if not common_violations.empty:
             st.dataframe(common_violations.rename_axis("Violation").reset_index(name="Count"))
-            plot_series(common_violations.sort_values(), "Top 10 Violations", "Count", "Violation", horizontal = True, tickFontSize = 6)
+            plot_series(common_violations.sort_values(), "Top 10 Violations", "Count", "Violation", horizontal = False, tickFontSize = 6)
             render_frequency_descriptive_stats(common_violations, "Violation")
+
+        violation_type_options = sorted(
+            df["ViolationType"].dropna().astype(str).str.strip().loc[lambda values: values.ne("")].unique().tolist()
+        )
+        selected_violation_type = st.selectbox(
+            "Filter descriptions by violation type",
+            ["All"] + violation_type_options,
+            key="description_violation_type_filter"
+        )
+
+        filtered_description_df = df.copy()
+        if selected_violation_type != "All":
+            filtered_description_df = filtered_description_df[
+                filtered_description_df["ViolationType"].astype(str).str.strip() == selected_violation_type
+            ]
+
+        description_counts = filtered_description_df["Description"].dropna().astype(str).str.strip()
+        description_counts = description_counts[description_counts.ne("")].value_counts().head(10)
+
+        st.caption(
+            f"Top descriptions for {selected_violation_type}" if selected_violation_type != "All"
+            else "Top descriptions across all violation types"
+        )
+
+        if not description_counts.empty:
+            st.dataframe(description_counts.rename_axis("Description").reset_index(name="Count"))
+            plot_series(
+                description_counts.sort_values(),
+                f"Top 10 Descriptions - {selected_violation_type}" if selected_violation_type != "All" else "Top 10 Descriptions",
+                "Count",
+                "Description",
+                horizontal=True,
+                tickFontSize=6,
+                color="#72B7B2"
+            )
+            render_frequency_descriptive_stats(description_counts, "Description")
+        else:
+            st.info("No descriptions available for the selected violation type.")
             
     elif selected_section == "2. Incident Hotspots":
         st.subheader("2. Incident Hotspots")
@@ -399,16 +483,13 @@ elif selection == "Visualizations":
                 render_frequency_descriptive_stats(top_coordinate_clusters, "Coordinate Cluster")
 
         st.markdown("### Incident Hotspot Bubble Map")
-        geo_df = prepare_geospatial_dataframe(df, violation_source)
+        geo_df = prepare_geospatial_dataframe(df, "Description")
 
         if geo_df.empty:
             st.info("No valid latitude/longitude data available for incident hotspot map.")
         else:
-            geo_df["LatBin"] = geo_df["Latitude"].round(3)
-            geo_df["LonBin"] = geo_df["Longitude"].round(3)
-
             bubble_df = (
-                geo_df.groupby(["LatBin", "LonBin"], as_index=False)
+                geo_df.groupby(["Latitude", "Longitude"], as_index=False)
                 .agg(
                     Count=("Latitude", "size"),
                     TooltipLocation=("TooltipLocation", lambda values: values.mode().iloc[0] if not values.mode().empty else "Unknown"),
@@ -435,7 +516,7 @@ elif selection == "Visualizations":
             bubble_layer = pdk.Layer(
                 "ScatterplotLayer",
                 data=bubble_df,
-                get_position="[LonBin, LatBin]",
+                get_position="[Longitude, Latitude]",
                 get_radius="Radius",
                 radius_min_pixels=3,
                 radius_max_pixels=35,
@@ -465,34 +546,34 @@ elif selection == "Visualizations":
     elif selected_section == "3. Demographics vs Violations":
         st.subheader("3. Demographics and Violation Types")
         for demographic_column in ["Race", "Gender"]:
-            if demographic_column not in df.columns or violation_source not in df.columns:
+            if demographic_column not in df.columns or "Description" not in df.columns:
                 continue
 
             demographic_results = []
-            demographic_df = df[[demographic_column, violation_source]].dropna().copy()
+            demographic_df = df[[demographic_column, "Description"]].dropna().copy()
             demographic_df[demographic_column] = demographic_df[demographic_column].astype(str).str.strip()
-            demographic_df[violation_source] = demographic_df[violation_source].astype(str).str.strip()
+            demographic_df["Description"] = demographic_df["Description"].astype(str).str.strip()
             demographic_df = demographic_df[
-                demographic_df[demographic_column].ne("") & demographic_df[violation_source].ne("")
+                demographic_df[demographic_column].ne("") & demographic_df["Description"].ne("")
             ]
 
             if demographic_df.empty:
                 continue
 
             top_demographics = demographic_df[demographic_column].value_counts().head(5).index
-            top_violations = demographic_df[violation_source].value_counts().head(5).index
+            top_violations = demographic_df["Description"].value_counts().head(5).index
             filtered_demo_df = demographic_df[
                 demographic_df[demographic_column].isin(top_demographics) &
-                demographic_df[violation_source].isin(top_violations)
+                demographic_df["Description"].isin(top_violations)
             ]
 
             dominant_violations = (
-                demographic_df.groupby(demographic_column)[violation_source]
+                demographic_df.groupby(demographic_column)["Description"]
                 .agg(lambda values: values.value_counts().index[0])
                 .reset_index(name="MostCommonViolation")
             )
             dominant_counts = (
-                demographic_df.groupby(demographic_column)[violation_source]
+                demographic_df.groupby(demographic_column)["Description"]
                 .agg(lambda values: int(values.value_counts().iloc[0]))
                 .reset_index(name="Count")
             )
@@ -502,7 +583,7 @@ elif selection == "Visualizations":
             if(demographic_column == "Gender"):
                 isStack=True
             if not filtered_demo_df.empty:
-                pivot = pd.crosstab(filtered_demo_df[demographic_column], filtered_demo_df[violation_source])
+                pivot = pd.crosstab(filtered_demo_df[demographic_column], filtered_demo_df["Description"])
                 fig, ax = plt.subplots(figsize=(10, 4.5))
                 pivot.plot(kind="bar", stacked=isStack, ax=ax, colormap="tab20")
                 ax.set_title(f"Top Violation Types by {demographic_column}")

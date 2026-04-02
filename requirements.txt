@@ -3,3 +3,4 @@ streamlit==1.55.0
 mysql-connector-python==9.6.0
 matplotlib==3.10.8
 pydeck
+seaborn

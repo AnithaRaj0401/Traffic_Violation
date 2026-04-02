@@ -42,7 +42,7 @@ def remove_duplicate_rows(df):
 
     # Remove duplicates based on SeqID, keeping the last occurrence. 
     deduplicated_df = df.drop_duplicates(subset=[DEDUPLICATION_KEY], keep="last")
-    removed_count = len(df) - len(deduplicated_df)
+    removed_count = len(df) - len(deduplicated_df) 
 
     print(f"Removed {removed_count} duplicate rows based on {DEDUPLICATION_KEY} before batch insert.")
 
@@ -56,8 +56,8 @@ def remove_invalid_year_rows(df):
         print("Year filter skipped: column 'Year' not found.")
         return df
 
-    min_year=1960
-    max_year=2025
+    min_year = 1960
+    max_year = 2025
     
     df["Year"] = df["Year"].apply(lambda x: int(x) if pd.notna(x) else None)
     valid_year_mask = (df["Year"] >= min_year) & (df["Year"] <= max_year)
@@ -75,8 +75,8 @@ def remove_invalid_longitude_rows(df):
         print("Longitude filter skipped: column 'Longitude' not found.")
         return df
 
-    min_longitude=-125
-    max_longitude=-65
+    min_longitude = -125
+    max_longitude = -65
     longitude_numeric = pd.to_numeric(df["Longitude"], errors="coerce")
     valid_longitude_mask = longitude_numeric.between(min_longitude, max_longitude, inclusive="both")
     filtered_df = df.loc[valid_longitude_mask].copy()
@@ -88,18 +88,22 @@ def remove_invalid_longitude_rows(df):
 def normalize_categorical_data(df):
     """Normalize categorical columns in the DataFrame before insert."""
 
-    categorical_columns = ["VehicleType", "Make", "Model", "Color", "ViolationType", "Charge", "Article"]
+    categorical_columns = ["Description","VehicleType", "Make", "Model", "Color", "ViolationType", "Charge", "Article"]
 
     for column in categorical_columns:
         if column not in df.columns:
             continue
 
-        normalized = df[column].astype("string").str.strip()
-        change_mask = normalized.notna() & normalized.ne("")
-        normalized_upper = normalized.str.upper()
+        normalized = df[column].astype("string").str.strip() # Remove leading/trailing whitespace and convert to string for consistent processing
+        if column == "Description":
+            normalized = normalized.str.replace("(*)", "", regex=False)
+            normalized = normalized.str.replace(r"\s{2,}", " ", regex=True).str.strip() # \s = whitespace, {2,} = 2 or more times
+       
+        change_mask = normalized.notna() & normalized.ne("") # creates a boolean mask for rows that are non-null and non-empty values for normalization
+        normalized_upper = normalized.str.upper() # Standardize to uppercase for consistent capitalization
 
         normalized_count = int((df.loc[change_mask, column] != normalized_upper.loc[change_mask]).sum())
-        df.loc[change_mask, column] = normalized_upper.loc[change_mask]
+        df.loc[change_mask, column] = normalized_upper.loc[change_mask] # Update only the rows that have non-null and non-empty values with their normalized uppercase versions
         print(f"Standardized capitalization for {normalized_count} values in column '{column}' before batch insert.")
 
     return df
@@ -128,7 +132,7 @@ def normalize_boolean_data(df):
 
     return df
 
-def chunk_dataframe(df, batch_size):
+def chunk_dataframe(df, batch_size): # Generator function to yield batches of the DataFrame
     for start in range(0, len(df), batch_size):
         yield df.iloc[start : start + batch_size]
 
@@ -145,7 +149,7 @@ def insert_dataframe_to_db(df, batch_size = DEFAULT_BATCH_SIZE):
             if(inserted_rows >= 200000):
                 break
 
-            rows = [tuple(row) for row in batch.itertuples(index=False, name=None)]
+            rows = [tuple(row) for row in batch.itertuples(index=False, name=None)] # Convert DataFrame batch to list of tuples for executemany. itertuples with index=False and name=None returns tuples of row values without the index or column names, which is ideal for executemany parameterization.
             cursor.executemany(INSERT_QUERY, rows)
             inserted_rows += len(rows)
             conn.commit()
