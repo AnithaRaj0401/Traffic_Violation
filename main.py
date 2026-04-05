@@ -49,7 +49,7 @@ This application provides an analysis of traffic violations data. It includes da
 """)
 
 AXIS_LABEL_FONT_SIZE = 6
-AXIS_TICK_FONT_SIZE = 10
+AXIS_TICK_FONT_SIZE = 15
 Y_AXIS_TICK_COUNT = 8
 TITLE_FONT_SIZE = 13
 LEGEND_FONT_SIZE = 8
@@ -345,7 +345,7 @@ elif selection == "Visualizations":
         metric_col2.metric("Unique Violation Types", f"{df['ViolationType'].nunique()}")
         metric_col3.metric("Unique Locations", f"{df['Location'].nunique()}" if "Location" in df.columns else "N/A")
 
-        plt.figure(figsize=(15, 15))
+        plt.figure(figsize=(28, 26))
         plt.suptitle('Univariate Analysis of Numerical Features', fontsize=20, fontweight='bold', alpha=0.8, y=1.)
 
         for i, feature in enumerate(['Latitude', 'Longitude', 'StopYear']):
@@ -361,7 +361,7 @@ elif selection == "Visualizations":
         plt.close()
 
         plt.figure(figsize=(20, 20))
-        plt.suptitle('Categorical Feature Distribution (Top 10 Categories)', fontsize=18, fontweight='bold', alpha=0.8, y=1.02)
+        plt.suptitle('Categorical Feature Distribution (Top Categories)', fontsize=18, fontweight='bold', alpha=0.8, y=1.02)
 
         for i, feature in enumerate(['Gender', 'Race', 'SubAgency', 'VehicleType', 'Make', 'Model']):
             if feature not in df.columns:
@@ -412,7 +412,7 @@ elif selection == "Visualizations":
         common_violations = common_violations[common_violations.ne("")].value_counts().head(10)
         if not common_violations.empty:
             st.dataframe(common_violations.rename_axis("Violation").reset_index(name="Count"))
-            plot_series(common_violations.sort_values(), "Top 10 Violations", "Count", "Violation", horizontal = False, tickFontSize = 6)
+            plot_series(common_violations.sort_values(), "Top Violations", "Count", "Violation", horizontal = False, tickFontSize = 6)
             render_frequency_descriptive_stats(common_violations, "Violation")
 
         violation_type_options = sorted(

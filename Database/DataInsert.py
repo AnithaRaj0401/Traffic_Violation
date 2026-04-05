@@ -146,7 +146,7 @@ def insert_dataframe_to_db(df, batch_size = DEFAULT_BATCH_SIZE):
         total_rows = len(df)
         inserted_rows = 0
         for batch in chunk_dataframe(df, batch_size):
-            if(inserted_rows >= 200000):
+            if(inserted_rows >= 100000):
                 break
 
             rows = [tuple(row) for row in batch.itertuples(index=False, name=None)] # Convert DataFrame batch to list of tuples for executemany. itertuples with index=False and name=None returns tuples of row values without the index or column names, which is ideal for executemany parameterization.
